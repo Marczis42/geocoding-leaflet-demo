@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Leaflet Geokódoló Demó (OSM, Photon, Esri, TomTom)</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+        body { margin: 0; padding: 0; display: flex; height: 100vh; background: #eceae4; color: #222; }
+        
+        #sidebar {
+            width: 380px;
+            background: #f9f8f6;
+            padding: 18px 20px;
+            border-right: 2px solid #c8c4b8;
+            z-index: 1000;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        h2 { margin: 0 0 3px 0; color: #1f3a29; font-size: 1.25rem; letter-spacing: -0.3px; }
+        .subtitle { font-size: 0.82rem; color: #5c5b57; padding-bottom: 10px; border-bottom: 2px solid #2c5e3b; }
+        
+        .card {
+            background: #ffffff;
+            border: 1px solid #d5d2c8;
+            border-radius: 3px;
+            padding: 12px 14px;
+        }
+        .card h3 {
+            margin: 0 0 9px 0;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            color: #2c5e3b;
+            border-bottom: 1px solid #eceae4;
+            padding-bottom: 5px;
+        }
+        
+        label { display: block; font-size: 0.8rem; font-weight: bold; color: #3d3c38; margin-bottom: 4px; }
+        select, input[type="text"] {
+            width: 100%;
+            padding: 7px 9px;
+            border: 1px solid #b5b2a8;
+            border-radius: 3px;
+            font-size: 0.88rem;
+            margin-bottom: 10px;
+            background: #fcfcfb;
+        }
+        select:focus, input[type="text"]:focus {
+            outline: none;
+            border-color: #2c5e3b;
+            background: #ffffff;
+        }
+
+        .btn-group { display: flex; gap: 6px; }
+        button {
+            flex: 1;
+            padding: 8px 12px;
+            background: #2c5e3b;
+            color: #ffffff;
+            border: 1px solid #1e4229;
+            border-radius: 3px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        button:hover { background: #21492d; }
+        button.secondary { background: #e2dfd7; color: #333; border-color: #b5b2a8; flex: 0.45; }
+        button.secondary:hover { background: #d4d0c5; }
+        
+        .legend {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.76rem;
+            font-weight: bold;
+            color: #444;
+            margin-top: 4px;
+            padding-top: 8px;
+            border-top: 1px solid #e5e2d9;
+        }
+        .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; border: 1px solid rgba(0,0,0,0.25); }
+
+        #result-box {
+            background: #f2f5f0;
+            border: 1px solid #c2cfc0;
+            border-left: 4px solid #2c5e3b;
+            padding: 12px;
+            border-radius: 3px;
+            font-size: 0.84rem;
+            line-height: 1.5;
+            color: #1f2d24;
+        }
+        .badge-ok { background: #d8ebd4; color: #1b5214; border: 1px solid #a3cfa0; padding: 1px 6px; border-radius: 2px; font-weight: bold; }
+        .badge-warn { background: #f8dada; color: #8a1c1c; border: 1px solid #e0a8a8; padding: 1px 6px; border-radius: 2px; font-weight: bold; }
+        .hint { font-size: 0.79rem; color: #555; line-height: 1.45; }
+
+        #map { flex: 1; height: 100%; cursor: crosshair; }
+    </style>
+</head>
+<body>
+
+<div id="sidebar">
+    <div>
+        <h2>Kiszállítási zóna és címellenőrző</h2>
+        <div class="subtitle">Címkeresés és kiszállítási zóna elemzése 4 szolgáltatóval</div>
+    </div>
+
+    <!-- 1. Szolgáltató kiválasztása -->
+    <div class="card">
+        <h3>1. Geokódoló szolgáltató</h3>
+        <label for="provider">Válassz geokódoló szolgáltatót:</label>
+        <select id="provider">
+            <option value="osm">OSM Nominatim</option>
+            <option value="photon">Photon / Komoot</option>
+            <option value="esri">Esri ArcGIS</option>
+            <option value="tomtom">TomTom</option>
+        </select>
+
+        <div class="legend">
+            <span><span class="dot" style="background:#2563eb;"></span>OSM</span>
+            <span><span class="dot" style="background:#16a34a;"></span>Photon</span>
+            <span><span class="dot" style="background:#dc2626;"></span>Esri</span>
+            <span><span class="dot" style="background:#9333ea;"></span>TomTom</span>
+        </div>
+    </div>
+
+    <!-- 2. Geokódolás (Cím -> Koordináta) -->
+    <div class="card">
+        <h3>2. Geokódolás (Cím → Térkép)</h3>
+        <label for="address-input">Kiszállítási cím:</label>
+        <input type="text" id="address-input" value="" placeholder="Pl. Budapest, Andrássy út 60.">
+        <div class="btn-group">
+            <button onclick="runForwardGeocode()">Cím keresése</button>
+            <button class="secondary" onclick="clearMarkers()">Törlés</button>
+        </div>
+    </div>
+
+    <!-- 3. Inverz geokódolás -->
+    <div class="card">
+        <h3>3. Inverz geokódolás (Térkép → Cím)</h3>
+        <div class="hint">Kattints bárhová a térképen! Minden szolgáltató saját színű jelölőt tesz le, így ugyanaz a cím vagy pont egymás mellett is összehasonlítható.</div>
+    </div>
+
+    <!-- Eredmények megjelenítése -->
+    <div id="result-box">
+        <strong>Állapot:</strong> Válassz szolgáltatót, majd keress rá egy címre vagy kattints a térképre!
+    </div>
+</div>
+
+<div id="map"></div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    const TOMTOM_API_KEY = "KYp4tqlxyG7EgN5Kcsz6T0YRbu8C9Omt";
+
+    // 1. Térkép inicializálása (0 kilométerkő / Clark Ádám tér központtal)
+    const depoCoords = [47.4979, 19.0402]; // 0 kilométerkő (Központi telephely)
+    const maxRadiusMeters = 5000; // 5 km-es kiszállítási zóna
+
+    const map = L.map('map').setView(depoCoords, 13);
+
+    // OpenStreetMap alaptérkép réteg
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap közreműködők'
+    }).addTo(map);
+
+    // Depó jelölése (0 kilométerkő)
+    L.marker(depoCoords).addTo(map)
+        .bindPopup('<b>0 kilométerkő (Központi telephely)</b><br>5 km-es alap kiszállítási körzet középpontja.');
+
+    // Kiszállítási zóna (interactive: false -> átengedi a kattintást a térképnek)
+    L.circle(depoCoords, {
+        color: '#2c5e3b',
+        fillColor: '#3b7a4e',
+        fillOpacity: 0.10,
+        radius: maxRadiusMeters,
+        interactive: false
+    }).addTo(map);
+
+    // Színes jelölők tárolása az összehasonlításhoz
+    let resultMarkers = [];
+    const providerColors = {
+        'OSM Nominatim': '#2563eb',
+        'Photon (Komoot)': '#16a34a',
+        'Esri ArcGIS': '#dc2626',
+        'TomTom Search API': '#9333ea'
+    };
+
+    function clearMarkers() {
+        resultMarkers.forEach(m => map.removeLayer(m));
+        resultMarkers = [];
+        document.getElementById('result-box').innerHTML = "<strong>Állapot:</strong> Jelölők törölve a térképről.";
+    }
+
+    // Segédfüggvény az eredmény megjelenítéséhez és a távolság/zóna számításához
+    function showResult(providerName, mode, lat, lon, displayName) {
+        const targetLatLng = L.latLng(lat, lon);
+        const color = providerColors[providerName] || '#2563eb';
+
+        const marker = L.circleMarker(targetLatLng, {
+            radius: 9,
+            fillColor: color,
+            color: '#ffffff',
+            weight: 2,
+            opacity: 1,
+            fillOpacity: 0.9
+        }).addTo(map)
+          .bindPopup(`<b>${providerName} (${mode})</b><br>${displayName}<br><small>${lat.toFixed(6)}, ${lon.toFixed(6)}</small>`)
+          .openPopup();
+
+        resultMarkers.push(marker);
+        map.setView(targetLatLng, 16);
+
+        // Térbeli lekérdezés: távolság a depótól légvonalban
+        const distance = map.distance(depoCoords, targetLatLng);
+        const inZone = distance <= maxRadiusMeters;
+        const zoneBadge = inZone 
+            ? `<span class="badge-ok">ZÓNÁN BELÜL (${Math.round(distance)} m)</span>` 
+            : `<span class="badge-warn">ZÓNÁN KÍVÜL (${(distance/1000).toFixed(2)} km - feláras)</span>`;
+
+        document.getElementById('result-box').innerHTML = `
+            <strong>Szolgáltató:</strong> <span style="color:${color}; font-weight:bold;">${providerName}</span><br>
+            <strong>Művelet:</strong> ${mode}<br>
+            <strong>Talált cím:</strong> ${displayName}<br>
+            <strong>Koordináták:</strong> ${lat.toFixed(6)}, ${lon.toFixed(6)}<br>
+            <strong>Zóna státusz:</strong> ${zoneBadge}
+        `;
+    }
+
+    function showError(msg) {
+        document.getElementById('result-box').innerHTML = `<span style="color:#8a1c1c;"><strong>Hiba:</strong> ${msg}</span>`;
+    }
+
+    // GEOKÓDOLÁS
+    async function runForwardGeocode() {
+        const provider = document.getElementById('provider').value;
+        const address = document.getElementById('address-input').value.trim();
+        if (!address) return showError("Kérlek adj meg egy címet!");
+
+        document.getElementById('result-box').innerHTML = "Keresés folyamatban...";
+
+        try {
+            if (provider === 'osm') {
+                const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (!data.length) throw new Error("Nincs találat az OSM adatbázisban.");
+                showResult("OSM Nominatim", "Geokódolás", parseFloat(data[0].lat), parseFloat(data[0].lon), data[0].display_name);
+
+            } else if (provider === 'photon') {
+                const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(address)}&limit=1`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (!data.features.length) throw new Error("Nincs találat a Photon adatbázisban.");
+                const f = data.features[0];
+                const p = f.properties;
+                const label = [p.city, p.street, p.housenumber, p.name].filter(Boolean).join(", ");
+                showResult("Photon (Komoot)", "Geokódolás", f.geometry.coordinates[1], f.geometry.coordinates[0], label || address);
+
+            } else if (provider === 'esri') {
+                const url = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encodeURIComponent(address)}&f=json&maxLocations=1`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (data.error) throw new Error(data.error.message);
+                if (!data.candidates || !data.candidates.length) throw new Error("Nincs találat az Esri szolgáltatásban.");
+                const cand = data.candidates[0];
+                showResult("Esri ArcGIS", "Geokódolás", cand.location.y, cand.location.x, cand.address);
+
+            } else if (provider === 'tomtom') {
+                const url = `https://api.tomtom.com/search/2/geocode/${encodeURIComponent(address)}.json?key=${TOMTOM_API_KEY}&limit=1`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (data.errorText) throw new Error(data.errorText);
+                if (!data.results || !data.results.length) throw new Error("Nincs találat a TomTom adatbázisban.");
+                const top = data.results[0];
+                showResult("TomTom Search API", "Geokódolás", top.position.lat, top.position.lon, top.address.freeformAddress);
+            }
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    // INVERZ GEOKÓDOLÁS
+    map.on('click', async function(e) {
+        const lat = e.latlng.lat;
+        const lon = e.latlng.lng;
+        const provider = document.getElementById('provider').value;
+
+        document.getElementById('result-box').innerHTML = "Inverz geokódolás folyamatban...";
+
+        try {
+            if (provider === 'osm') {
+                const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (data.error) throw new Error(data.error);
+                showResult("OSM Nominatim", "Inverz geokódolás", lat, lon, data.display_name);
+
+            } else if (provider === 'photon') {
+                const url = `https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (!data.features.length) throw new Error("Nem található cím a közelben.");
+                const p = data.features[0].properties;
+                const label = [p.city || p.town, p.street, p.housenumber, p.name].filter(Boolean).join(", ");
+                showResult("Photon (Komoot)", "Inverz geokódolás", lat, lon, label || "Ismeretlen közterület");
+
+            } else if (provider === 'esri') {
+                const url = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${lon},${lat}&f=json`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (data.error) throw new Error(data.error.message);
+                showResult("Esri ArcGIS", "Inverz geokódolás", lat, lon, data.address.LongLabel || data.address.Match_addr);
+
+            } else if (provider === 'tomtom') {
+                const url = `https://api.tomtom.com/search/2/reverseGeocode/${lat},${lon}.json?key=${TOMTOM_API_KEY}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (data.errorText) throw new Error(data.errorText);
+                if (!data.addresses || !data.addresses.length) throw new Error("Nem található cím ezen a ponton.");
+                showResult("TomTom Search API", "Inverz geokódolás", lat, lon, data.addresses[0].address.freeformAddress);
+            }
+        } catch (err) {
+            showError(err.message);
+        }
+    });
+</script>
+
+</body>
+</html>
